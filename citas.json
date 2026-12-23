@@ -1,0 +1,32 @@
+[
+  {
+    "id": "FT-001",
+    "nombre_cliente": "Paulo Joseph",
+    "telefono": "922222235",
+    "servicio": "formateo_pc",
+    "fecha": "2026-12-24",
+    "hora": "09:00",
+    "estado": "cancelada",
+    "creada_en": "2026-12-23T02:44:32"
+  },
+  {
+    "id": "FT-002",
+    "nombre_cliente": "Paulo Joseph",
+    "telefono": "922222235",
+    "servicio": "formateo_pc",
+    "fecha": "2026-12-24",
+    "hora": "17:00",
+    "estado": "cancelada",
+    "creada_en": "2026-12-23T02:45:36"
+  },
+  {
+    "id": "FT-003",
+    "nombre_cliente": "Simon Borich",
+    "telefono": "933333354",
+    "servicio": "formateo_pc",
+    "fecha": "2026-12-23",
+    "hora": "18:00",
+    "estado": "confirmada",
+    "creada_en": "2026-12-23T03:11:07"
+  }
+]

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asistente FodTech</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .chat-box {
+      width: 100%;
+      max-width: 560px;
+      height: 82vh;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .header {
+      padding: 16px;
+      background: #0f172a;
+      border-bottom: 1px solid #334155;
+      font-weight: 600;
+    }
+    .messages {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+    .user {
+      align-self: flex-end;
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .bot {
+      align-self: flex-start;
+      background: #334155;
+      color: #f1f5f9;
+    }
+    .input-area {
+      display: flex;
+      gap: 8px;
+      padding: 12px;
+      border-top: 1px solid #334155;
+      background: #0f172a;
+    }
+    input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      outline: none;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-box">
+    <div class="header">Asistente de Soporte Técnico · FodTech</div>
+    <div class="messages" id="messages">
+      <div class="msg bot">¡Hola! Pregúntame por servicios, precios o pídeme un presupuesto.</div>
+    </div>
+    <form class="input-area" id="form">
+      <input type="text" id="input" placeholder="Ej: ¿Cuánto sale formatear mi PC e instalar antivirus?" required />
+      <button type="submit" id="btn">Enviar</button>
+    </form>
+  </div>
+
+   <script>
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const messages = document.getElementById("messages");
+    const btn = document.getElementById("btn");
+
+    // 1. AQUI: Genera o recupera un ID único para cada usuario
+    let sessionId = localStorage.getItem("fodtech_session_id");
+    if (!sessionId) {
+      sessionId = crypto.randomUUID();
+      localStorage.setItem("fodtech_session_id", sessionId);
+    }
+
+    function agregarMensaje(texto, tipo) {
+      const div = document.createElement("div");
+      div.className = `msg ${tipo}`;
+      div.textContent = texto;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+      return div;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pregunta = input.value.trim();
+      if (!pregunta) return;
+
+      agregarMensaje(pregunta, "user");
+      input.value = "";
+      btn.disabled = true;
+
+      const cargando = agregarMensaje("Pensando...", "bot");
+
+      try {
+        const resp = await fetch("/preguntar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // 2. AQUI: Se envía session_id junto con la pregunta
+          body: JSON.stringify({
+            pregunta: pregunta,
+            session_id: sessionId
+          })
+        });
+        const data = await resp.json();
+        cargando.textContent = data.respuesta || "No recibí respuesta.";
+      } catch (err) {
+        cargando.textContent = "Error al conectar con el servidor.";
+      } finally {
+        btn.disabled = false;
+        input.focus();
+      }
+    });
+  </script>
+
+</body>
+</html>
