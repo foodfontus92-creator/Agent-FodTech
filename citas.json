@@ -28,5 +28,15 @@
     "hora": "18:00",
     "estado": "confirmada",
     "creada_en": "2026-12-23T03:11:07"
+  },
+  {
+    "id": "FT-3N8Z",
+    "nombre_cliente": "Prueba",
+    "telefono": "987654321",
+    "servicio": "formateo_pc",
+    "fecha": "2026-12-24",
+    "hora": "10:00",
+    "estado": "cancelada",
+    "creada_en": "2026-12-23T15:18:44"
   }
 ]

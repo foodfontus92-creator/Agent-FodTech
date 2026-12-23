@@ -1,11 +1,18 @@
-from langchain_core.tools import tool
+import json
+import secrets
+import string
 import threading
+from datetime import date, datetime
+from pathlib import Path
 
+from langchain_core.tools import tool
+
+# Lock global para evitar colisiones al leer/escribir citas.json
 _citas_lock = threading.Lock()
+ARCHIVO_CITAS = Path("citas.json")
+BLOQUES_HORARIOS = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"]
 
-
-
-#Catalogo de servicios técnicos de FodTech, precios en CLP y tiempos estimados.
+# Catálogo de servicios técnicos de FodTech, precios en CLP y tiempos estimados.
 CATALOGO_SERVICIOS = {
     "formateo_pc": {
         "nombre": "Formateo e instalación de Windows (PC/Notebook)",
@@ -33,6 +40,58 @@ CATALOGO_SERVICIOS = {
     },
 }
 
+POLITICAS_FODTECH = {
+    "garantia": "Todos los servicios de formateo e instalación tienen 30 días de garantía por fallas de software.",
+    "horario": "Atendemos de lunes a sábado, de 09:00 a 19:00 hrs.",
+    "pago": "Aceptamos transferencia bancaria, efectivo y pago al momento de entregar el equipo.",
+    "respaldo": "El respaldo de archivos personales debe solicitarse antes del formateo; FodTech no se responsabiliza por datos no respaldados.",
+}
+
+
+# --- Helpers internos ---
+def _cargar_citas() -> list[dict]:
+    if not ARCHIVO_CITAS.exists():
+        return []
+    try:
+        return json.loads(ARCHIVO_CITAS.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+
+
+def _guardar_citas(citas: list[dict]) -> None:
+    ARCHIVO_CITAS.write_text(
+        json.dumps(citas, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def _generar_codigo_cita(citas_existentes: list[dict]) -> str:
+    """Genera un código único no secuencial, ej: FT-A9F2."""
+    alfabeto = string.ascii_uppercase + string.digits
+    usados = {c["id"] for c in citas_existentes}
+    while True:
+        codigo = "FT-" + "".join(secrets.choice(alfabeto) for _ in range(4))
+        if codigo not in usados:
+            return codigo
+
+
+def _enmascarar_telefono(tel: str) -> str:
+    """Oculta dígitos del medio del teléfono para proteger privacidad."""
+    limpio = tel.strip().replace(" ", "")
+    if len(limpio) <= 4:
+        return "****"
+    if len(limpio) > 7:
+        return limpio[:3] + "****" + limpio[-4:]
+    return "****" + limpio[-4:]
+
+
+def _ultimos_digitos(tel: str, n: int = 8) -> str:
+    """Normaliza comparaciones de teléfono quitando espacios, + y guiones."""
+    solo_num = "".join(ch for ch in tel if ch.isdigit())
+    return solo_num[-n:] if len(solo_num) >= n else solo_num
+
+
+# --- Herramientas de catálogo y políticas ---
 @tool
 def consultar_catalogo(servicio: str = "todos") -> str:
     """Consulta el catálogo de servicios técnicos, precios en CLP y tiempos estimados.
@@ -50,6 +109,7 @@ def consultar_catalogo(servicio: str = "todos") -> str:
             return f"{v['nombre']}: ${v['precio']:,} CLP. Tiempo estimado: {v['tiempo']}. Detalle: {v['detalle']}"
 
     return "Servicio no encontrado. Claves válidas: formateo_pc, formateo_celular, antivirus, recuperacion_datos."
+
 
 @tool
 def calcular_presupuesto(claves_servicios: str) -> str:
@@ -78,18 +138,6 @@ def calcular_presupuesto(claves_servicios: str) -> str:
     return respuesta
 
 
-
-
-
-
-#Políticas de FodTech
-POLITICAS_FODTECH = {
-    "garantia": "Todos los servicios de formateo e instalación tienen 30 días de garantía por fallas de software.",
-    "horario": "Atendemos de lunes a sábado, de 09:00 a 19:00 hrs.",
-    "pago": "Aceptamos transferencia bancaria, efectivo y pago al momento de entregar el equipo.",
-    "respaldo": "El respaldo de archivos personales debe solicitarse antes del formateo; FodTech no se responsabiliza por datos no respaldados.",
-}
-
 @tool
 def consultar_politicas(consulta: str) -> str:
     """Consulta las políticas, garantías, horarios y medios de pago de FodTech."""
@@ -104,36 +152,7 @@ def consultar_politicas(consulta: str) -> str:
     return "\n".join(encontrados)
 
 
-
-
-
-#Agendamiento de citas y disponibilidad de técnicos no está implementado en esta versión.
-import json
-import threading
-from datetime import date, datetime
-from pathlib import Path
-
-ARCHIVO_CITAS = Path("citas.json")
-BLOQUES_HORARIOS = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"]
-_citas_lock = threading.Lock()
-
-
-def _cargar_citas() -> list[dict]:
-    if not ARCHIVO_CITAS.exists():
-        return []
-    try:
-        return json.loads(ARCHIVO_CITAS.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
-
-
-def _guardar_citas(citas: list[dict]) -> None:
-    ARCHIVO_CITAS.write_text(
-        json.dumps(citas, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-
+# --- Herramientas de agenda (protegidas) ---
 @tool
 def ver_horarios_disponibles(fecha: str) -> str:
     """Consulta los bloques horarios disponibles para una fecha en formato YYYY-MM-DD."""
@@ -165,7 +184,7 @@ def agendar_hora(
     hora: str,
 ) -> str:
     """Agenda una hora de soporte técnico en FodTech.
-    Requiere: nombre_cliente, telefono, servicio (clave del catálogo o nombre), fecha (YYYY-MM-DD) y hora (HH:MM).
+    Requiere: nombre_cliente, telefono, servicio, fecha (YYYY-MM-DD) y hora (HH:MM).
     """
     fecha = fecha.strip()
     hora = hora.strip()
@@ -181,13 +200,15 @@ def agendar_hora(
         return "No se puede agendar los domingos. Atendemos de lunes a sábado."
     if hora not in BLOQUES_HORARIOS:
         return f"Hora '{hora}' no válida. Bloques disponibles: {', '.join(BLOQUES_HORARIOS)}."
+    if len("".join(ch for ch in telefono if ch.isdigit())) < 8:
+        return "Número de teléfono inválido. Debe tener al menos 8 dígitos."
 
     with _citas_lock:
         citas = _cargar_citas()
         if any(c["fecha"] == fecha and c["hora"] == hora and c["estado"] == "confirmada" for c in citas):
             return f"La hora {hora} del {fecha} ya está reservada. Usa ver_horarios_disponibles para elegir otra."
 
-        id_cita = f"FT-{len(citas) + 1:03d}"
+        id_cita = _generar_codigo_cita(citas)
         nueva_cita = {
             "id": id_cita,
             "nombre_cliente": nombre_cliente.strip(),
@@ -205,68 +226,68 @@ def agendar_hora(
         f"Cita confirmada.\n"
         f"Codigo: {id_cita}\n"
         f"Cliente: {nueva_cita['nombre_cliente']}\n"
-        f"Telefono: {nueva_cita['telefono']}\n"
+        f"Telefono: {_enmascarar_telefono(nueva_cita['telefono'])}\n"
         f"Servicio: {nueva_cita['servicio']}\n"
-        f"Fecha: {fecha} a las {hora} hrs."
+        f"Fecha: {fecha} a las {hora} hrs.\n"
+        f"Guarda tu codigo {id_cita}, lo necesitaras junto con tu telefono si quieres consultar o cancelar."
     )
 
 
 @tool
-def cancelar_hora(id_cita: str) -> str:
-    """Cancela una cita existente usando su código (por ejemplo FT-001)."""
+def buscar_cita(
+    telefono: str,
+    id_cita: str = "",
+    nombre_cliente: str = "",
+) -> str:
+    """Busca una cita en FodTech. Por seguridad exige el teléfono del cliente más el código (ej. FT-A9F2) o el nombre."""
+    tel_in = _ultimos_digitos(telefono)
     codigo = id_cita.strip().upper()
+    nombre = nombre_cliente.strip().lower()
+
+    if len(tel_in) < 8:
+        return "Por seguridad, necesito tu número de teléfono completo (al menos 8 dígitos) para consultar una cita."
+    if not codigo and not nombre:
+        return "Por seguridad, además del teléfono necesito tu código de cita (ej. FT-A9F2) o el nombre con el que agendaste."
+
+    citas = _cargar_citas()
+    encontradas = []
+    for c in citas:
+        if _ultimos_digitos(c["telefono"]) != tel_in:
+            continue
+        if (codigo and c["id"].upper() == codigo) or (nombre and nombre in c["nombre_cliente"].lower()):
+            encontradas.append(c)
+
+    if not encontradas:
+        return "No se encontró ninguna cita que coincida con esos datos."
+
+    lineas = ["Citas encontradas:"]
+    for c in encontradas:
+        lineas.append(
+            f"- Código: {c['id']} | Cliente: {c['nombre_cliente']} | "
+            f"Teléfono: {_enmascarar_telefono(c['telefono'])} | "
+            f"Servicio: {c['servicio']} | Fecha: {c['fecha']} {c['hora']} | Estado: {c['estado']}"
+        )
+    return "\n".join(lineas)
+
+
+@tool
+def cancelar_hora(id_cita: str, telefono: str) -> str:
+    """Cancela una cita existente exigiendo su código (ej. FT-A9F2) y el teléfono con el que fue registrada."""
+    codigo = id_cita.strip().upper()
+    tel_in = _ultimos_digitos(telefono)
+
+    if len(tel_in) < 8:
+        return "Por seguridad, para cancelar necesito el código de la cita y el teléfono con el que se agendó."
+
     with _citas_lock:
         citas = _cargar_citas()
         for c in citas:
-            if c["id"] == codigo:
+            if c["id"].upper() == codigo:
+                if _ultimos_digitos(c["telefono"]) != tel_in:
+                    return "Los datos no coinciden con la reserva. Verifica el código y el teléfono."
                 if c["estado"] == "cancelada":
                     return f"La cita {codigo} ya estaba cancelada."
                 c["estado"] = "cancelada"
                 _guardar_citas(citas)
                 return f"La cita {codigo} del {c['fecha']} a las {c['hora']} ha sido cancelada."
     return f"No se encontró ninguna cita con el código {codigo}."
-
-
-#Buscar cita por 
-@tool
-def buscar_cita(
-    id_cita: str = "",
-    nombre_cliente: str = "",
-    telefono: str = "",
-    fecha: str = "",
-) -> str:
-    """Busca citas confirmadas en FodTech usando el código (ej. FT-001), nombre, teléfono o fecha (YYYY-MM-DD)."""
-    citas = _cargar_citas()
-    if not citas:
-        return "No hay ninguna cita registrada en el sistema."
-
-    codigo = id_cita.strip().upper()
-    nombre = nombre_cliente.strip().lower()
-    tel = telefono.strip().replace(" ", "")
-    f = fecha.strip()
-
-    encontradas = []
-    for c in citas:
-        if codigo and c["id"].upper() == codigo:
-            encontradas.append(c)
-            continue
-        coincide = False
-        if nombre and nombre in c["nombre_cliente"].lower():
-            coincide = True
-        if tel and tel in c["telefono"].replace(" ", ""):
-            coincide = True
-        if f and c["fecha"] == f:
-            coincide = True
-        if coincide:
-            encontradas.append(c)
-
-    if not encontradas:
-        return "No se encontró ninguna cita registrada con esos datos."
-
-    lineas = ["Citas encontradas:"]
-    for c in encontradas:
-        lineas.append(
-            f"- Código: {c['id']} | Cliente: {c['nombre_cliente']} | Teléfono: {c['telefono']} | "
-            f"Servicio: {c['servicio']} | Fecha: {c['fecha']} {c['hora']} | Estado: {c['estado']}"
-        )
-    return "\n".join(lineas)
