@@ -1,11 +1,14 @@
-from langchain_core.tools import tool
+import json
 import threading
+from datetime import date, datetime
+from pathlib import Path
+from langchain_core.tools import tool
 
+ARCHIVO_CITAS = Path(__file__).resolve().parent / "citas.json"
+BLOQUES_HORARIOS = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"]
 _citas_lock = threading.Lock()
 
-
-
-#Catalogo de servicios técnicos de FodTech, precios en CLP y tiempos estimados.
+# Catálogo de servicios técnicos de FodTech, precios en CLP y tiempos estimados.
 CATALOGO_SERVICIOS = {
     "formateo_pc": {
         "nombre": "Formateo e instalación de Windows (PC/Notebook)",
@@ -33,6 +36,7 @@ CATALOGO_SERVICIOS = {
     },
 }
 
+
 @tool
 def consultar_catalogo(servicio: str = "todos") -> str:
     """Consulta el catálogo de servicios técnicos, precios en CLP y tiempos estimados.
@@ -50,6 +54,7 @@ def consultar_catalogo(servicio: str = "todos") -> str:
             return f"{v['nombre']}: ${v['precio']:,} CLP. Tiempo estimado: {v['tiempo']}. Detalle: {v['detalle']}"
 
     return "Servicio no encontrado. Claves válidas: formateo_pc, formateo_celular, antivirus, recuperacion_datos."
+
 
 @tool
 def calcular_presupuesto(claves_servicios: str) -> str:
@@ -78,17 +83,14 @@ def calcular_presupuesto(claves_servicios: str) -> str:
     return respuesta
 
 
-
-
-
-
-#Políticas de FodTech
+# Políticas de FodTech
 POLITICAS_FODTECH = {
     "garantia": "Todos los servicios de formateo e instalación tienen 30 días de garantía por fallas de software.",
     "horario": "Atendemos de lunes a sábado, de 09:00 a 19:00 hrs.",
     "pago": "Aceptamos transferencia bancaria, efectivo y pago al momento de entregar el equipo.",
     "respaldo": "El respaldo de archivos personales debe solicitarse antes del formateo; FodTech no se responsabiliza por datos no respaldados.",
 }
+
 
 @tool
 def consultar_politicas(consulta: str) -> str:
@@ -102,20 +104,6 @@ def consultar_politicas(consulta: str) -> str:
     if not encontrados:
         return "Políticas disponibles:\n" + "\n".join(f"- {k.capitalize()}: {v}" for k, v in POLITICAS_FODTECH.items())
     return "\n".join(encontrados)
-
-
-
-
-
-#Agendamiento de citas y disponibilidad de técnicos no está implementado en esta versión.
-import json
-import threading
-from datetime import date, datetime
-from pathlib import Path
-
-ARCHIVO_CITAS = Path("citas.json")
-BLOQUES_HORARIOS = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"]
-_citas_lock = threading.Lock()
 
 
 def _cargar_citas() -> list[dict]:
@@ -227,7 +215,6 @@ def cancelar_hora(id_cita: str) -> str:
     return f"No se encontró ninguna cita con el código {codigo}."
 
 
-#Buscar cita por 
 @tool
 def buscar_cita(
     id_cita: str = "",
@@ -264,9 +251,41 @@ def buscar_cita(
         return "No se encontró ninguna cita registrada con esos datos."
 
     lineas = ["Citas encontradas:"]
-    for c in encontradas:
+    for i, c in enumerate(encontradas, start=1):
         lineas.append(
-            f"- Código: {c['id']} | Cliente: {c['nombre_cliente']} | Teléfono: {c['telefono']} | "
+            f"Cita {i}: Código: {c['id']} | Cliente: {c['nombre_cliente']} | Teléfono: {c['telefono']} | "
             f"Servicio: {c['servicio']} | Fecha: {c['fecha']} {c['hora']} | Estado: {c['estado']}"
+        )
+    return "\n".join(lineas)
+
+
+@tool
+def listar_todas_las_citas() -> str:
+    """Devuelve todas las citas registradas en citas.json (confirmadas y canceladas)."""
+    citas = _cargar_citas()
+    if not citas:
+        return "No hay ninguna cita registrada en el sistema."
+    lineas = ["Todas las citas registradas:"]
+    for i, c in enumerate(citas, start=1):
+        lineas.append(
+            f"Cita {i}: Código: {c['id']} | Cliente: {c['nombre_cliente']} | Teléfono: {c['telefono']} | "
+            f"Servicio: {c['servicio']} | Fecha: {c['fecha']} {c['hora']} | Estado: {c['estado']}"
+        )
+    return "\n".join(lineas)
+
+
+@tool
+def resumen_citas_hoy() -> str:
+    """Devuelve las citas agendadas para el día de hoy."""
+    hoy = date.today().isoformat()
+    citas = _cargar_citas()
+    de_hoy = [c for c in citas if c["fecha"] == hoy]
+    if not de_hoy:
+        return f"Hoy ({hoy}) no tienes citas agendadas."
+    lineas = [f"Citas para hoy ({hoy}):"]
+    for i, c in enumerate(de_hoy, start=1):
+        lineas.append(
+            f"Cita {i}: Código: {c['id']} | Cliente: {c['nombre_cliente']} | Teléfono: {c['telefono']} | "
+            f"Servicio: {c['servicio']} | Hora: {c['hora']} | Estado: {c['estado']}"
         )
     return "\n".join(lineas)
